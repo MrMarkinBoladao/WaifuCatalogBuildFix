@@ -70,10 +70,13 @@ function brindes(f) {
 function extrairPerks(src) {
   const ast = acorn.parse(src, { ecmaVersion: 'latest', sourceType: 'module' })
   const perks = []
+  // Preço em IMG (costT) de todo perk que custa ou dá IMG, de qualquer lista (heritage, Waifu Perks, Home…).
+  const img = {}
   walk.full(ast, (no) => {
     if (no.type !== 'ObjectExpression') return
     const o = literal(no)
     if (typeof o.title === 'string' && typeof o.category === 'string') perks.push(o)
+    if (typeof o.title === 'string' && typeof o.costT === 'number' && o.costT !== 0 && !(o.title in img)) img[o.title] = o.costT
   })
   const heritages = []
   const vistos = new Set()
@@ -97,7 +100,7 @@ function extrairPerks(src) {
     heritages.push(h)
   }
   const precos = cat => Object.fromEntries(perks.filter(p => p.category === cat && typeof p.cost === 'number').map(p => [p.title, p.cost]))
-  return { heritages, talents: precos('Talent'), defenses: precos('Defense'), perks: catalogo(perks) }
+  return { heritages, talents: precos('Talent'), defenses: precos('Defense'), perks: catalogo(perks), img }
 }
 
 // Os outros perks, só com o que as contas usam: a família e o requisito de cada binding (para achar a
@@ -197,7 +200,7 @@ async function main() {
     lerArquivo('characters.js', pastaLocal),
     lerArquivo('userCharacters.js', pastaLocal),
   ])
-  const { heritages, talents, defenses, perks } = extrairPerks(indexJs)
+  const { heritages, talents, defenses, perks, img } = extrairPerks(indexJs)
   if (heritages.length < 50 || Object.keys(defenses).length < 10) throw new Error('Poucos perks encontrados: o formato do Interactive deve ter mudado.')
   if (perks.filter(p => p.cat === 'Binding').length < 10) console.log('Aviso: achei poucas bindings; a página usa a lista de bindings básicas que vem nela.')
   const challenges = extrairChallenges(indexJs)
@@ -217,8 +220,8 @@ async function main() {
   }
 
   const hoje = new Date().toISOString().slice(0, 10)
-  const dados = { geradoEm: hoje, fonte: 'https://waifu-catalog.neocities.org', heritages, talents, defenses, perks, challenges: challenges.length >= 10 ? challenges : undefined, mundos, personagens }
-  console.log(`Lidos: ${heritages.length} perks de heritage, ${perks.length} outros perks, ${Object.keys(talents).length} talents, ${Object.keys(defenses).length} defenses, ${challenges.length} challenges, ${personagens.length} personagens.`)
+  const dados = { geradoEm: hoje, fonte: 'https://waifu-catalog.neocities.org', heritages, talents, defenses, perks, img, challenges: challenges.length >= 10 ? challenges : undefined, mundos, personagens }
+  console.log(`Lidos: ${heritages.length} perks de heritage, ${perks.length} outros perks, ${Object.keys(img).length} perks com preço em IMG, ${Object.keys(talents).length} talents, ${Object.keys(defenses).length} defenses, ${challenges.length} challenges, ${personagens.length} personagens.`)
   if (dadosAtuaisSemData() === semData(dados)) {
     console.log('Nada novo no Interactive: os dados continuam os mesmos.')
   } else {

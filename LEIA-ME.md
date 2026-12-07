@@ -101,8 +101,18 @@ O saldo final e os botões **Salvar** e **Copiar texto** ficam sempre no topo. U
 ## Missões
 
 - A aba lê o bloco `Mission Rewards` (o Interactive às vezes cola uma missão na outra, na mesma linha) e escreve de novo com uma missão e uma recompensa por linha.
-- Só as recompensas `Credits` entram no saldo. Tickets, perks e companions ficam escritos no texto.
+- Só as recompensas `Credits` entram no saldo de créditos. Os `IMG Tickets` e `TX Tickets` entram no saldo de IMG (veja abaixo); perks e companions ficam escritos no texto.
 - Dá para mudar valores, tirar missões e pôr missões novas. "Voltar às missões do texto" desfaz tudo. Se você colar a mesma build com as missões mudadas no Interactive, valem as do texto novo.
+
+## IMG tickets
+
+- O Copy Text of Build não diz quantos IMG a build tem. A página conta sozinha, pelas mesmas contas do Interactive, e mostra o saldo no topo, no Resumo e no card **IMG tickets** da aba Build, com cada ganho e cada gasto.
+- **Ganhos:** recompensas `IMG Tickets` e `TX Tickets` de Mission Rewards; captura de companion de tier X, Y ou Z; venda de quem foi capturado com esse tier; perks que dão IMG.
+- **Gastos:** companion comprada de tier X (2), Y (5) ou Z (10); Power Swap e Specific Waifu Perk que levam a esses tiers; perks com preço em IMG (capstones de heritage, Waifu Perks, Heavenbuilt Proto, Piece of Silver…).
+- **Captura e venda:** pela Intensity (de 0 a 10; 10 no DRX start) e pela divisão de pagamento (`25%/75%` por padrão, `100%/0%`…): captura = base × Intensity × parte da captura × 0,16 / 1000, para baixo, com base X 2000, Y 5000 e Z 10000; venda = o mesmo com a parte da venda, mais 1 IMG se a Intensity passa de 0. Com Legacy Difficulty, a captura rende 60% do preço em IMG (80% com Cash Still Rules ou Waifu Manager, 70% com Small Team) e a venda 20%. Wage Slave zera os dois.
+- **DRX start:** a companion de tier X ou Y que vem com ele (ou o Heavenbuilt Proto / Piece of Silver) não gasta IMG.
+- **Fora do texto:** os prêmios do Gauntlet (Fight For Your Right, Survivalism, Marathon), os IMG do Tournament e os IMG trocados por créditos não aparecem no texto. Ponha em "IMG que o texto não mostra", no card. Com um desses challenges na build, um aviso lembra.
+- No fim do texto corrigido entra uma linha `IMG tickets: N (...)` com o saldo e de onde ele veio, para a LLM saber. Saldo negativo dá aviso.
 
 ## O que é corrigido
 

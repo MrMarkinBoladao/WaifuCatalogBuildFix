@@ -280,6 +280,7 @@
     $('chkChargen').checked = !!(est.cfg && est.cfg.chargen && est.cfg.chargen.encerrado)
     atualizarResultado()
     atualizarDRX()
+    atualizarIMG()
     atualizarPessoas()
     atualizarRetinue()
     montarPvp()
@@ -363,6 +364,8 @@
       item(tr('Challenges'), rc.lista.length ? rc.lista.map(a => `${a.titulo}${a.valor ? ` (+${fmt(a.valor)})` : ''}`).join(', ') : tr('nenhum'))
       const rm = est.res.missoes
       item(tr('Missões'), rm.lista.length ? (rm.lista.length === 1 ? tr('1 missão, +{total} em créditos', { total: fmt(rm.total) }) : tr('{n} missões, +{total} em créditos', { n: rm.lista.length, total: fmt(rm.total) })) : tr('nenhuma'))
+      const im = est.res.img
+      item(tr('IMG tickets'), tr('{total} IMG', { total: im.total }), ' ', botao(tr('Ver de onde vêm'), () => { const c = $('cardIMG'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }) }, 'leve', { style: 'min-height:28px;padding:2px 10px;font-size:12.5px' }))
     }
     box.append(h('div', { class: 'card' },
       h('div', { class: 'card-topo' }, h('h2', null, tr('O que a página leu'))),
@@ -376,6 +379,8 @@
         botao(tr('Ver resultado'), () => irPara('resultado'), 'sec so-estreito'))))
     // As verbas do DRX start: o conteúdo muda a cada conta (atualizarDRX).
     if (md.drx) box.append(h('div', { class: 'card', id: 'cardDRX' }))
+    // Os IMG tickets: de onde vêm e para onde vão (atualizarIMG).
+    box.append(h('div', { class: 'card', id: 'cardIMG' }))
 
     if (md.mods.length) {
       const card = h('div', { class: 'card' }, h('div', { class: 'card-topo' }, h('h2', null, tr('Specific credit modifiers')), h('small', null, tr('desmarque o que a ferramenta já corrige'))))
@@ -479,6 +484,67 @@
           ? tr('Marcado, as sobras das verbas ficam livres na conta normal. Desmarcado, elas ficam travadas, e o saldo final mostra só o que dá para usar agora.')
           : tr('Os 7 dias contam do fim do chargen: marque "Chargen encerrado" no topo da aba primeiro.')))))
     box.replaceChildren(...nos)
+  }
+
+  // ---------------------------------------------------------------- IMG tickets
+  const nomeTipoIMG = t => ({
+    missao: tr('Missão'), captura: tr('Captura'), venda: tr('Venda'), perk: tr('Perk'), companion: tr('Companion'), origem: tr('Origem'), mao: tr('À mão'),
+  })[t] || t
+  function linhasIMG(lista, sinal) {
+    return lista.map(x => h('div', { class: 'img-linha' },
+      h('span', { class: 'img-tipo' }, nomeTipoIMG(x.tipo)),
+      h('span', { class: 'img-nome' }, x.tipo === 'mao' ? (x.rotulo || (sinal > 0 ? tr('ganhos fora do texto') : tr('gastos fora do texto'))) : x.rotulo, x.detalhe ? h('small', null, ` · ${x.detalhe}`) : null),
+      h('b', { class: `num ${sinal > 0 ? 'bom' : (sinal < 0 ? 'ruim' : '')}` }, sinal > 0 ? `+${x.qtd}` : (sinal < 0 ? `−${x.qtd}` : tr('grátis ({qtd})', { qtd: x.qtd })))))
+  }
+  function textoCoeficientesIMG(k) {
+    if (k.legacy) return tr('Legacy Difficulty: a captura de X, Y ou Z rende {cap}% do preço em IMG, e a venda {ven}% (de quem não foi capturado, 80%).', { cap: Math.round(k.captura * 100), ven: Math.round(k.venda * 100) })
+    return tr('Captura e venda de X, Y ou Z pela Intensity {I} e pela divisão {pag} (captura {cap}%, venda {ven}%): X rende {cx} na captura e {vx} na venda, Y {cy} e {vy}, Z {cz} e {vz}.', {
+      I: fmt(k.intensidade), pag: k.wage ? 'Wage Slave' : k.pagamento, cap: Math.round(k.captura * 100), ven: Math.round(k.venda * 100),
+      cx: imgCap(k, 11), vx: imgVen(k, 11), cy: imgCap(k, 12), vy: imgVen(k, 12), cz: imgCap(k, 13), vz: imgVen(k, 13),
+    })
+  }
+  const imgCap = (k, t) => Math.floor({ 11: 2000, 12: 5000, 13: 10000 }[t] * k.intensidade * k.captura * 0.16 / 1e3)
+  const imgVen = (k, t) => Math.floor({ 11: 2000, 12: 5000, 13: 10000 }[t] * k.intensidade * k.venda * 0.16 / 1e3) + (k.intensidade > 0 ? 1 : 0)
+  function atualizarIMG() {
+    const box = $('cardIMG')
+    if (!box) return
+    const im = est.res && est.res.img
+    if (!im) { box.replaceChildren(); return }
+    const cfg = est.cfg
+    cfg.img = cfg.img || { ganhos: 0, gastos: 0, notaGanhos: '', notaGastos: '' }
+    const nos = [h('div', { class: 'card-topo' }, h('h2', null, tr('IMG tickets')), h('small', null, tr('contados sozinhos a partir da build')))]
+    nos.push(h('div', { class: 'total-linha', style: 'margin:4px 0 10px' }, h('span', null, tr('Saldo de IMG')), h('b', { class: im.total < 0 ? 'ruim' : '' }, String(im.total)),
+      h('span', { class: 'nota', style: 'margin:0' }, tr('ganhou {g} · gastou {s}', { g: im.totalGanhos, s: im.totalGastos }))))
+    if (im.ganhos.length) nos.push(h('h3', null, tr('Ganhos')), h('div', { class: 'img-lista' }, linhasIMG(im.ganhos, 1)))
+    if (im.gastos.length) nos.push(h('h3', null, tr('Gastos')), h('div', { class: 'img-lista' }, linhasIMG(im.gastos, -1)))
+    if (im.gratis.length) nos.push(h('h3', null, tr('De graça no DRX start')), h('div', { class: 'img-lista' }, linhasIMG(im.gratis, 0)))
+    if (!im.ganhos.length && !im.gastos.length && !im.gratis.length) nos.push(nota(tr('A build não ganhou nem gastou IMG: nenhuma missão com IMG Tickets, nenhuma captura ou venda de tier X, Y ou Z e nenhuma compra com preço em IMG.')))
+    nos.push(nota(textoCoeficientesIMG(im.coeficientes)))
+    const mudarIMG = (campoIMG, v) => { cfg.img[campoIMG] = v; recalcular() }
+    const numIMG = (campoIMG, rotulo) => campo(rotulo, h('input', { type: 'number', min: '0', step: '1', inputmode: 'numeric', value: String(cfg.img[campoIMG] || 0), onchange: e => mudarIMG(campoIMG, Math.max(0, Math.round(parseFloat(e.target.value) || 0))) }))
+    const txtIMG = (campoIMG, rotulo, dica) => campo(rotulo, h('input', { type: 'text', value: cfg.img[campoIMG] || '', placeholder: dica, autocomplete: 'off', onchange: e => mudarIMG(campoIMG, e.target.value.slice(0, 200)) }), 'largo')
+    nos.push(h('details', { class: 'mais-campos', open: !!(cfg.img.ganhos || cfg.img.gastos) },
+      h('summary', null, tr('IMG que o texto não mostra')),
+      nota(tr('O Copy Text of Build não traz os prêmios do Gauntlet (Fight For Your Right, Survivalism, Marathon), os IMG do Tournament nem os IMG trocados por créditos (1 IMG = 1000). Ponha aqui; o saldo e o texto corrigido contam.')),
+      h('div', { class: 'campos' },
+        numIMG('ganhos', tr('IMG ganhos fora do texto')), txtIMG('notaGanhos', tr('De onde'), tr('ex.: Fight For Your Right'))),
+      h('div', { class: 'campos' },
+        numIMG('gastos', tr('IMG gastos ou trocados fora do texto')), txtIMG('notaGastos', tr('Em quê'), tr('ex.: 1 IMG trocado por 1000 créditos')))))
+    if (im.temAlgo) nos.push(nota(tr('No fim do texto corrigido entra a linha "IMG tickets", para a LLM saber o saldo.')))
+    box.replaceChildren(...nos)
+  }
+  function blocoIMGResultado(im) {
+    const partes = []
+    const p = im.porTipo
+    if (p.missao) partes.push(tr('missões +{n}', { n: p.missao }))
+    if (p.captura) partes.push(tr('capturas +{n}', { n: p.captura }))
+    if (p.venda) partes.push(tr('vendas +{n}', { n: p.venda }))
+    if (p.perkGanho) partes.push(tr('perks +{n}', { n: p.perkGanho }))
+    if (p.maoGanhos) partes.push(tr('à mão +{n}', { n: p.maoGanhos }))
+    if (im.totalGastos) partes.push(tr('gastos −{n}', { n: im.totalGastos }))
+    return [h('h3', null, tr('IMG tickets')),
+      h('p', { class: 'nota', style: 'margin:0 0 10px' }, h('b', { class: im.total < 0 ? 'ruim' : '' }, tr('{total} IMG', { total: im.total })), partes.length ? ` · ${partes.join(' · ')}` : '',
+        im.gratis.length ? tr(' · de graça no DRX start: {v}', { v: im.gratis.map(g => `${g.rotulo} (${g.qtd})`).join(', ') }) : '')]
   }
 
   // Versão curta das verbas, no topo do Resumo.
@@ -1920,6 +1986,8 @@
       sf.className = ''
       sa.textContent = ''
       $('blocoDRX').replaceChildren()
+      $('blocoIMG').replaceChildren()
+      $('imgTopo').textContent = ''
       $('blocoAvisos').replaceChildren()
       $('blocoMudancas').replaceChildren(h('p', { class: 'vazio', style: 'margin:0' }, tr('Cole uma build na aba Build. O resultado aparece aqui.')))
       $('blocoConferencia').replaceChildren()
@@ -1934,6 +2002,9 @@
     if (res.saldoOriginal != null && Math.abs(res.saldoOriginal - res.saldoFinal) > 0.001) notas.push(tr('antes {saldoOriginal}', { saldoOriginal: fmt(res.saldoOriginal) }))
     sa.textContent = notas.length ? `(${notas.join(' · ')})` : ''
     $('blocoDRX').replaceChildren(...(res.drx ? blocoDRXResultado(res.drx) : []))
+    $('blocoIMG').replaceChildren(...blocoIMGResultado(res.img))
+    $('imgTopo').textContent = res.img.temAlgo || res.img.total ? tr('{total} IMG', { total: res.img.total }) : ''
+    $('imgTopo').className = `img-topo${res.img.total < 0 ? ' negativo' : ''}`
     const ordem = { erro: 0, aviso: 1, info: 2 }
     const avisos = res.avisos.slice().sort((a, b) => ordem[a.nivel] - ordem[b.nivel])
     $('blocoAvisos').replaceChildren(...(avisos.length ? [h('h3', null, tr('Avisos')), ...avisos.map(a => h('p', { class: `aviso ${a.nivel}` }, a.texto))] : []))

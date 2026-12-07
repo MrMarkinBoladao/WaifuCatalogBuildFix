@@ -208,9 +208,9 @@
     capturado: new RegExp(`^(.*?)\\(T${TT}\\)(?:\\{([^}]*)\\})?\\s+from\\b\\s?(.*)$`),
     mod: /^(.*?)\s*\[([-+]?\d+(?:\.\d+)?)\]$/,
     casal: /^Couple.s Account \(Cooperative\)$/i,
-    marcaFerramenta: /^Couple.s Account: (?:only the more expensive origin|half price)|^Couple.s Account \(Cooperative\) — contractors|^Your SO\b.*(?:\((?:Possess|Substitute)\) of T|Walked-In as|'Extra' with|Dropped-In)|\(challenge bonus: |^DRX start \(Danger Rating X\)|^DRX start: /,
+    marcaFerramenta: /^Couple.s Account: (?:only the more expensive origin|half price)|^Couple.s Account \(Cooperative\) — contractors|^Your SO\b.*(?:\((?:Possess|Substitute)\) of T|Walked-In as|'Extra' with|Dropped-In)|\(challenge bonus: |^DRX start \(Danger Rating X\)|^DRX start: |^IMG tickets: -?\d/,
     // O bloco de resumo que a ferramenta escreve no fim: fecha o bloco de Mission Rewards.
-    resumoFerramenta: /^Couple.s Account \(Cooperative\) — contractors|^DRX start \(Danger Rating X\) — /,
+    resumoFerramenta: /^Couple.s Account \(Cooperative\) — contractors|^DRX start \(Danger Rating X\) — |^IMG tickets: -?\d/,
     recompensa: /^[ \t]*([^[\];\n]+?)[ \t]*\[([^\]\n]*)\];/,
   }
 
@@ -637,6 +637,9 @@
       if (!perksPorNome.has(k)) perksPorNome.set(k, p)
     }
 
+    // Preço em IMG de cada perk que custa (ou dá) IMG. Sem o arquivo de dados, os do DRX start.
+    const imgPorNome = new Map(Object.entries((dados && dados.img) || { 'Heavenbuilt Proto': 2, 'Piece of Silver': 2 }).map(([n, v]) => [normalizar(n), v]))
+
     // Meus personagens: índice próprio, refeito a cada definirMeus().
     let meusPorId = new Map()
     let meusPorNome = new Map()
@@ -720,6 +723,13 @@
       precoDefesaCompleto(nome) { return defenses[nome] ?? null },
       precoTalentCompleto(nome) { return talents[nome] ?? null },
       perk(titulo) { return perksPorNome.get(normalizar(titulo)) || null },
+      // Preço em IMG de um perk (negativo quando o perk dá IMG); 0 quando não custa IMG.
+      img(titulo, secao) {
+        const k = normalizar(titulo)
+        if (imgPorNome.has(k)) return imgPorNome.get(k)
+        if (secao === 'Heritage') { const h = (heritages.get(k) || []).find(x => x.img); if (h) return h.img }
+        return 0
+      },
     }
   }
 
@@ -985,6 +995,10 @@
     for (const c of cfg.companions) resolverPessoa(c, banco, [])
   }
 
+  function limparIMG(x) {
+    const n = v => Math.max(0, Math.min(9999, parseInt(v, 10) || 0))
+    return { ganhos: n(x.ganhos), gastos: n(x.gastos), notaGanhos: String(x.notaGanhos || '').slice(0, 200), notaGastos: String(x.notaGastos || '').slice(0, 200) }
+  }
   function configPadrao(modelo, banco, anterior) {
     banco = banco || bancoMinimo()
     const cfg = {
@@ -1006,6 +1020,8 @@
       chargen: { encerrado: false, foto: null },
       // DRX start: os 7 dias (168 horas) depois do chargen, que liberam as sobras das verbas, já passaram na história?
       drx: { seteDias: false },
+      // IMG ganhos e gastos que o texto não mostra (Gauntlet, Tournament, câmbio por créditos…).
+      img: { ganhos: 0, gastos: 0, notaGanhos: '', notaGastos: '' },
       c1: pessoaC1(modelo, banco),
       so: null,
       companions: [],
@@ -1035,6 +1051,7 @@
       if (cg && typeof cg === 'object') cfg.chargen = { encerrado: !!cg.encerrado, foto: limparFoto(cg.foto) }
       if (anterior.drx && typeof anterior.drx === 'object') cfg.drx = { seteDias: !!anterior.drx.seteDias }
       if (anterior.pvp && typeof anterior.pvp === 'object') cfg.pvp = limparPvp(anterior.pvp)
+      if (anterior.img && typeof anterior.img === 'object') cfg.img = limparIMG(anterior.img)
     }
     // Donos e modificadores do modo anterior só valem se o modo (casal ou não) não mudou.
     const mesmoModo = !!anterior && !!anterior.casal === !!cfg.casal
@@ -1665,6 +1682,12 @@
       )
     }
 
+    // 11. IMG tickets: o saldo no fim do texto, quando a build ganha ou gasta algum
+    const img = contarIMG(modelo, cfg, banco, resChallenges, resMissoes)
+    if (img.temAlgo) ed.fim(ed.nova('', null, 'vazio'), ed.nova(linhaIMG(img), null))
+    if (img.total < 0) avisos.push({ nivel: 'erro', texto: tr('IMG tickets: a build gastou {gastos} e só ganhou {ganhos}. Faltam {falta} IMG.', { gastos: img.totalGastos, ganhos: img.totalGanhos, falta: -img.total }) })
+    for (const n of img.notas) avisos.push({ nivel: 'info', texto: tr('{challenge} paga {qtd} IMG ao sobreviver. Quando ganhar, some na aba Build, no card IMG tickets.', { challenge: n.challenge, qtd: n.qtd }) })
+
     // ============================================================ saldos
     const lista = ed.lista()
     let saldo = null
@@ -1724,6 +1747,7 @@
       drx: drx ? { ...drx, fechado, seteDias, travado: saldoTravado, depois: depoisDoChargen, em: foto ? foto.em : '' } : null,
       chargen: { encerrado: fechado, em: foto ? foto.em : '', foto: !!foto, depois: depoisDoChargen },
       saldoTravado,
+      img,
     }
   }
 
@@ -1948,6 +1972,153 @@
     if (Math.abs(total - totalTexto) > 0.01) mudancas.push(`Mission Rewards: ${comSinal(totalTexto)} → ${comSinal(total)}.`)
     else if (!igual && finais.length) mudancas.push(tr('Mission Rewards: uma missão e uma recompensa por linha, para a LLM ler melhor.'))
     return { lista: finais, total, totalTexto }
+  }
+
+  // ------------------------------------------------------------------ IMG tickets
+  //
+  // O saldo de IMG (Imaginary Tickets), pelas contas do Interactive ("tier11tickets"), que não aparece no
+  // Copy Text of Build:
+  //  - Ganha: recompensas "IMG Tickets" e "TX Tickets" de Mission Rewards (o Interactive soma as duas), captura de
+  //    companion de tier X, Y ou Z e venda de quem foi capturado com esse tier, e perks de custo negativo em IMG.
+  //  - Gasta: companion comprada de tier X, Y ou Z (2, 5 e 10 IMG), Power Swap e Specific Waifu Perk que levam a
+  //    esses tiers, e os perks com preço em IMG (capstones de heritage, Waifu Perks, Heavenbuilt Proto…).
+  //  - No DRX start, a primeira companion de tier X ou Y (ou o Heavenbuilt Proto / Piece of Silver) vem de graça.
+  //  - Captura (sem Legacy Difficulty): floor(base × Intensity × captura × 0,16 / 1000), com base X 2000, Y 5000 e
+  //    Z 10000, Intensity de 0 a 10 e a parte da captura da opção de pagamento (25% por padrão). Venda: o mesmo com
+  //    a parte da venda, mais 1 IMG se a Intensity passa de 0. Com Legacy Difficulty: floor(preço em IMG × 0,6) na
+  //    captura (0,8 com Cash Still Rules ou Waifu Manager, 0,7 com Small Team), × 0,2 na venda de capturado e × 0,8
+  //    na venda de quem não foi capturado. Wage Slave zera captura e venda.
+  //  - Ganhos e gastos fora do texto (Gauntlet, Tournament, câmbio por créditos) entram à mão (cfg.img).
+  const IMG_DO_TIER = { 11: 2, 12: 5, 13: 10 }
+  const BASE_IMG = { 11: 2000, 12: 5000, 13: 10000 }
+  const PAGAMENTO = { '100%/0%': [1, 0], '75%/25%': [0.75, 0.25], '50%/50%': [0.5, 0.5], '25%/75%': [0.25, 0.75], '0%/100%': [0, 1] }
+  // Challenges que pagam IMG fora do texto (o prêmio só vem se você sobreviver).
+  const CHALLENGES_IMG = { 'Fight For Your Right': 1, Survivalism: 3, Marathon: 6 }
+  const tiposIMG = /^(?:IMG|TX)\s*tickets?$/i
+
+  function coeficientesIMG(modelo, titulosChallenges) {
+    const tem = nome => modelo.opcoesInt.some(L => normalizar(L.nome) === normalizar(nome))
+      || modelo.linhas.some(L => L.tipo === 'item' && L.secao === 'Mode' && normalizar(L.titulo) === normalizar(nome))
+    const temCh = nome => titulosChallenges.some(t => normalizar(t) === normalizar(nome))
+    const wage = tem('Wage Slave')
+    if (modelo.legacy) {
+      let cap = 0.6
+      if (tem('Cash Still Rules') || temCh('Waifu Manager')) cap = 0.8
+      if (temCh('Small Team')) cap = 0.7
+      return { legacy: true, intensidade: 6.25, captura: wage ? 0 : cap, venda: wage ? 0 : 0.2, devolucao: 0.8, pagamento: null }
+    }
+    let pag = null
+    for (const nome of Object.keys(PAGAMENTO)) if (tem(nome)) pag = nome
+    const [cap, ven] = pag ? PAGAMENTO[pag] : PAGAMENTO['25%/75%']
+    const I = modelo.drx ? 10 : (modelo.intensidade != null ? modelo.intensidade : 1 + modelo.opcoesInt.reduce((a, L) => a + L.valor, 0))
+    return { legacy: false, intensidade: Math.max(0, Math.min(10, I)), captura: wage ? 0 : cap, venda: wage ? 0 : ven, pagamento: pag || '25%/75%', wage }
+  }
+  // Quantos IMG a captura e a venda de uma companion de tier X, Y ou Z rendem (as mesmas contas do Interactive).
+  function imgDaCaptura(k, tier) {
+    if (!IMG_DO_TIER[tier]) return 0
+    return k.legacy ? Math.floor(IMG_DO_TIER[tier] * k.captura) : Math.floor(BASE_IMG[tier] * k.intensidade * k.captura * 0.16 / 1e3)
+  }
+  function imgDaVenda(k, tier, capturado) {
+    if (!IMG_DO_TIER[tier]) return 0
+    if (k.legacy) return Math.floor(IMG_DO_TIER[tier] * (capturado ? k.venda : k.devolucao))
+    if (!capturado) return 0
+    return Math.floor(BASE_IMG[tier] * k.intensidade * k.venda * 0.16 / 1e3) + (k.intensidade > 0 ? 1 : 0)
+  }
+
+  function contarIMG(modelo, cfg, banco, resChallenges, resMissoes) {
+    const ganhos = []
+    const gastos = []
+    const gratis = []
+    const notas = []
+    const k = coeficientesIMG(modelo, (resChallenges.lista || []).map(a => a.titulo))
+
+    // Missões
+    for (const m of resMissoes.lista || []) {
+      for (const r of m.recompensas || []) {
+        if (!tiposIMG.test(String(r.tipo).trim())) continue
+        const q = parseInt(r.valor, 10) || 0
+        if (q) ganhos.push({ tipo: 'missao', rotulo: `${m.titulo}${m.local ? ` in ${m.local}` : ''}`, detalhe: String(r.tipo).trim(), qtd: q })
+      }
+    }
+
+    // Capturas e vendas
+    for (const L of modelo.capturados) {
+      const cap = imgDaCaptura(k, L.tier)
+      if (cap) ganhos.push({ tipo: 'captura', rotulo: L.nome, detalhe: `T${tierTxt(L.tier)}`, qtd: cap })
+      if (L.vendido) {
+        const v = imgDaVenda(k, L.tier, true)
+        if (v) ganhos.push({ tipo: 'venda', rotulo: L.nome, detalhe: `T${tierTxt(L.tier)}`, qtd: v })
+      }
+    }
+    // Companions compradas (e as vendidas, com Legacy Difficulty)
+    const linhaComp = modelo.drx ? linhaCompanionDRX(modelo) : null
+    const perkComp = modelo.drx && !linhaComp ? (modelo.linhas.find(L => L.tipo === 'item' && nomeEm(L, PERKS_COMPANION_DRX)) || null) : null
+    const perksNoBloco = new Set(modelo.linhas.filter(L => L.tipo === 'item' && L.secao === 'Waifu Perks').map(L => normalizar(L.titulo)))
+    for (const L of modelo.comprados) {
+      if (!['buy', 'used', 'yoink'].includes(L.metodo)) continue
+      const tf = tierFinal(L)
+      if (L === linhaComp) { if (IMG_DO_TIER[tf]) gratis.push({ tipo: 'companion', rotulo: L.nome, detalhe: `T${tierTxt(tf)}`, qtd: IMG_DO_TIER[tf], motivo: 'drx' }); continue }
+      let q = 0
+      const partes = []
+      if (L.swap) { if (IMG_DO_TIER[L.swap.tier]) { q += IMG_DO_TIER[L.swap.tier]; partes.push(`Power Swap T${tierTxt(L.swap.tier)}`) } }
+      else if (IMG_DO_TIER[L.tier]) { q += IMG_DO_TIER[L.tier]; partes.push(`T${tierTxt(L.tier)}`) }
+      // O perk que leva a X, Y ou Z: se ele também está em "Waifu Perks", o preço em IMG já entra por lá.
+      if (L.perk && IMG_DO_TIER[L.perk.tier] && !perksNoBloco.has(normalizar(L.perk.titulo))) { q += IMG_DO_TIER[L.perk.tier]; partes.push(`${L.perk.titulo} T${tierTxt(L.perk.tier)}`) }
+      if (q) gastos.push({ tipo: 'companion', rotulo: L.nome, detalhe: partes.join(' + '), qtd: q })
+      if (L.vendido && k.legacy) {
+        const v = imgDaVenda(k, L.tier, false)
+        if (v) ganhos.push({ tipo: 'venda', rotulo: L.nome, detalhe: `T${tierTxt(L.tier)}`, qtd: v })
+      }
+    }
+    // A origem: Power Swap e Waifu Perk que levam a X, Y ou Z
+    for (const L of [modelo.powerSwap, modelo.waifuPerk]) {
+      if (L && IMG_DO_TIER[L.tier]) gastos.push({ tipo: 'origem', rotulo: L.tipo === 'powerSwap' ? `Power Swap to ${L.nome}` : `Waifu Perk ${L.titulo}`, detalhe: `T${tierTxt(L.tier)}`, qtd: IMG_DO_TIER[L.tier] })
+    }
+    // Perks com preço em IMG
+    for (const L of modelo.linhas) {
+      if (L.tipo !== 'item' || !ehCompra(L)) continue
+      const preco = banco.img(L.titulo, L.secao)
+      if (!preco) continue
+      const q = preco * (L.qtd || 1)
+      const rot = `${L.titulo}${L.qtd > 1 ? ` x${L.qtd}` : ''}`
+      if (L === perkComp) { gratis.push({ tipo: 'perk', rotulo: rot, detalhe: L.secao, qtd: q, motivo: 'drx' }); continue }
+      if (q > 0) gastos.push({ tipo: 'perk', rotulo: rot, detalhe: L.secao, qtd: q })
+      else ganhos.push({ tipo: 'perk', rotulo: rot, detalhe: L.secao, qtd: -q })
+    }
+    // À mão
+    const mao = cfg.img || {}
+    const maoGanhos = Math.max(0, parseInt(mao.ganhos, 10) || 0)
+    const maoGastos = Math.max(0, parseInt(mao.gastos, 10) || 0)
+    if (maoGanhos) ganhos.push({ tipo: 'mao', rotulo: String(mao.notaGanhos || '').trim(), detalhe: '', qtd: maoGanhos })
+    if (maoGastos) gastos.push({ tipo: 'mao', rotulo: String(mao.notaGastos || '').trim(), detalhe: '', qtd: maoGastos })
+
+    for (const a of resChallenges.lista || []) {
+      const premio = Object.entries(CHALLENGES_IMG).find(([t]) => normalizar(t) === normalizar(a.titulo))
+      if (premio) notas.push({ challenge: a.titulo, qtd: premio[1] })
+    }
+    const soma = (lista, tipo) => lista.filter(x => !tipo || x.tipo === tipo).reduce((s, x) => s + x.qtd, 0)
+    const totalGanhos = soma(ganhos)
+    const totalGastos = soma(gastos)
+    return {
+      total: totalGanhos - totalGastos, totalGanhos, totalGastos,
+      porTipo: { missao: soma(ganhos, 'missao'), captura: soma(ganhos, 'captura'), venda: soma(ganhos, 'venda'), perkGanho: soma(ganhos, 'perk'), maoGanhos, maoGastos },
+      ganhos, gastos, gratis, notas,
+      coeficientes: k,
+      temAlgo: ganhos.length + gastos.length + gratis.length > 0,
+    }
+  }
+  // A linha do fim do texto corrigido, para a LLM saber quantos IMG a build tem.
+  function linhaIMG(img) {
+    const partes = []
+    const p = img.porTipo
+    if (p.missao) partes.push(`+${p.missao} from missions`)
+    if (p.captura) partes.push(`+${p.captura} from captures`)
+    if (p.venda) partes.push(`+${p.venda} from sales`)
+    if (p.perkGanho) partes.push(`+${p.perkGanho} from perks`)
+    if (p.maoGanhos) partes.push(`+${p.maoGanhos} from other sources`)
+    if (img.totalGastos) partes.push(`-${img.totalGastos} spent`)
+    if (img.gratis.length) partes.push(`free with DRX start: ${img.gratis.map(g => `${g.rotulo} (${g.qtd})`).join(', ')}`)
+    return `IMG tickets: ${img.total}${partes.length ? ` (${partes.join('; ')})` : ''}`
   }
 
   // ------------------------------------------------------------------ DRX start e chargen
@@ -2707,7 +2878,7 @@
     custoOrigemPadrao, chaveHeritage, chaveMod, budgetsPorDR, tier1a, poolArquetipo, tetoRebate, personagemDoNome,
     apelidoDe, quemDaLinha, nomeComApelido, nomeDoWalkIn,
     novoIdMeu, registroDeObjeto, lerImportacao, mesclarMeus, backupMeus, registroDePessoa,
-    lerMissoes, creditosDaMissao, drDaBuild, budgetLegado, challengeSoNoChargen, limparFoto,
+    lerMissoes, creditosDaMissao, contarIMG, linhaIMG, IMG_DO_TIER, drDaBuild, budgetLegado, challengeSoNoChargen, limparFoto,
     PRECO_TIER, TAG_DEFESA, DEFESA_TAG, TAG_ARQUETIPO, ARQUETIPOS, TIPOS_ORIGEM, CONDICAO_DEFESA, CHALLENGES_PADRAO,
     METODOS_SEQUITO, PAPEIS_SEQUITO, VENDIDO_SEQUITO, FORA_DOS_REBATES, VERBAS_DRX, TOTAL_DRX,
     fmt, tierTxt, tierNum, precoTier, normalizar, semPrefixo, curtoDefesa,
