@@ -260,7 +260,7 @@ Grand Mission in Konoha
   confere('missões coladas na mesma linha são separadas', mm.missoes, [
     { titulo: 'Grand Mission', local: 'Konoha', recompensas: [{ tipo: 'Credits', valor: '100' }, { tipo: 'TX Tickets', valor: '2' }] },
     { titulo: 'Side Job', local: 'Konoha', recompensas: [{ tipo: 'Credits', valor: '30' }] }])
-  confere('texto refeito: uma missão e uma recompensa por linha', rm.texto.endsWith('Mission Rewards +130 [890]:\nGrand Mission in Konoha\n  Credits [100];\n  TX Tickets [2];\nSide Job in Konoha\n  Credits [30];'), true)
+  confere('texto refeito: uma missão e uma recompensa por linha', rm.texto.endsWith('Mission Rewards +130 [890]:\nGrand Mission in Konoha\n  Credits [100];\n  TX Tickets [2];\nSide Job in Konoha\n  Credits [30];\n\nIMG tickets: 2 (+2 from missions)'), true)
   confere('saldo igual', rm.saldoFinal, 890)
   const rm2 = rodar(colado, (c) => { c.missoes[1].recompensas[0].valor = '50'; c.missoes.push({ titulo: 'Bounty', local: 'Mondstadt', recompensas: [{ tipo: 'Credits', valor: '25' }] }) }).r
   confere('missão mexida e nova: +130 → +175', [rm2.missoes.total, rm2.saldoFinal], [175, 935])
@@ -563,6 +563,67 @@ if (pastaBuilds && fs.existsSync(pastaBuilds)) {
   c0.pvp.fora.so = true; c0.pvp.arranjado.oponentes.push({ forca: 9, habilidade: 'hardcore' })
   const c1 = WCFix.configPadrao(m0, banco, JSON.parse(JSON.stringify(c0)))
   confere('escolhas de PvP mantidas', [c1.pvp.fora.so, c1.pvp.arranjado.oponentes.length], [true, 2])
+}
+
+// 6b. IMG tickets: contados sozinhos a partir da build.
+{
+  console.log('\n=== IMG tickets ===')
+  // A build do Plum Stoker (DRX start): só a Chiyo (TY), que vem de graça.
+  const drx = `Starting World: Touhou
+Starting budget 0
+
+Intensity [10]
+DRX start 10
+100%/0% -5
+
+♧ as Plum Stoker (Possess) of T6 -0 [0]
+
+Companions bought -0 [0]
+Chiyo(T12)[buy] from Ane Naru Mono`
+  const a = rodar(drx).r.img
+  confere('DRX: Chiyo de graça, saldo 0', [a.total, a.gratis.map(g => [g.rotulo, g.qtd])], [0, [['Chiyo', 5]]])
+  confere('DRX: 100%/0% na Intensity 10', [a.coeficientes.captura, a.coeficientes.venda, a.coeficientes.intensidade], [1, 0, 10])
+  // Missões, capturas, vendas e compras, na Intensity 10 com 25%/75% (o padrão).
+  const varias = `Starting World: Teste
+Starting budget 5000
+
+Intensity [10]
+Some Option 9
+
+You as Kafka (Possess) of T8 -200 [4800]
+
+Heritage
+Singularity free [4800]
+
+Companions bought -0 [4800]
+Acnologia(TX)[buy] from Fairy Tail
+Zeref(T10)[buy] from Fairy Tail Power Swapped to Ankhseram of [TY]
+
+Companions captured +0; sold +0 [4800]
+Kaguya(TY) from Naruto
+Madara(TX) from Naruto --SOLD
+Zetsu(TZ) from Naruto
+
+Mission Rewards +100 [4900]:
+Grand Mission in Konoha
+  Credits [100];  IMG Tickets [3];`
+  const b = rodar(varias, (c) => { c.img.ganhos = 1; c.img.notaGanhos = 'Fight For Your Right' }).r
+  // Captura (25%): X 0, Y 2, Z 4. Venda (75%): X floor(2,4)+1 = 3.
+  confere('ganhos', b.img.ganhos.map(x => [x.tipo, x.rotulo, x.qtd]), [['missao', 'Grand Mission in Konoha', 3], ['captura', 'Kaguya', 2], ['venda', 'Madara', 3], ['captura', 'Zetsu', 4], ['mao', 'Fight For Your Right', 1]])
+  confere('gastos', b.img.gastos.map(x => [x.tipo, x.rotulo, x.qtd]), [['companion', 'Acnologia', 2], ['companion', 'Zeref', 5], ['perk', 'Singularity', 1]])
+  confere('saldo de IMG', [b.img.totalGanhos, b.img.totalGastos, b.img.total], [13, 8, 5])
+  confere('linha no fim do texto', b.texto.split('\n').pop(), 'IMG tickets: 5 (+3 from missions; +6 from captures; +3 from sales; +1 from other sources; -8 spent)')
+  // Colar o texto corrigido de novo: a linha de IMG é marca da ferramenta e não vira missão.
+  const de2 = WCFix.analisar(b.texto)
+  confere('texto corrigido reconhecido', [de2.jaCorrigido, de2.missoes.length], [true, 1])
+  // Gastou mais do que tem: aviso.
+  const c = rodar(varias, (x) => { x.img.gastos = 20 }).r
+  confere('IMG negativo dá aviso', [c.img.total, c.avisos.some(x => x.nivel === 'erro' && x.texto.startsWith('IMG tickets'))], [-16, true])
+  // As escolhas à mão sobrevivem a colar a mesma build.
+  const m0 = WCFix.analisar(varias)
+  const c0 = WCFix.configPadrao(m0, banco)
+  c0.img.gastos = 2
+  confere('IMG à mão mantidos', WCFix.configPadrao(m0, banco, JSON.parse(JSON.stringify(c0))).img.gastos, 2)
 }
 
 // 7. A página montada tem de estar em dia com a pasta fonte/.
