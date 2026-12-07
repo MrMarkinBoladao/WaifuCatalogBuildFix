@@ -179,6 +179,40 @@ Sam as Rei Ayanami (Possess) of T6 from Neon Genesis Evangelion -0 [950]`
   confere('Drop-In ganha o nome na frente', rodar('Starting World: Teste\nStarting budget 960\n\nDropped-In free [960]', (c) => { c.c1.apelido = 'Alex' }).r.texto.includes('\nAlex: Dropped-In free [960]'), true)
 }
 
+// 1c. DRX start: só o Seal of Approval sai de graça (a Mystic Tattoo custa 25), e a companion de tier X ou Y
+// liga a Couple's Account sozinha.
+{
+  const DRX = `Starting World: Touhou
+Starting budget 2045
+
+Intensity [10]
+DRX start 10
+
+You as Plum Stoker (Possess) of T6 free [2045]
+
+Bindings
+Seal of Approval free [2045]
+Mystic Tattoo -25 [2020]
+Slave to Art -50 [1970]
+
+Companions bought -0 [1970]
+Chiyo(T12)[buy] from Ane Naru Mono`
+  const { cfg, r } = rodar(DRX)
+  console.log('\n=== DRX start com a árvore do Mystic Tattoo ===')
+  confere('binding de graça', r.drx.gratis.binding, ['Seal of Approval'])
+  confere('Mystic Tattoo continua paga', /\nMystic Tattoo -25 \[/.test(r.texto), true)
+  confere('Couple\'s Account ligada pela companion do DRX start', [cfg.casal, cfg.so.nome, cfg.so.drx], [true, 'Chiyo', true])
+  confere('dá para desligar', WCFix.configPadrao(WCFix.analisar(DRX), banco, Object.assign({}, cfg, { casalForcado: false })).casal, false)
+  // Sem DRX start, uma companion X ou Y comprada com IMG não liga a Couple's Account.
+  const semDRX = DRX.replace('Intensity [10]\nDRX start 10', 'Intensity [1]')
+  confere('sem DRX start, companion X/Y não liga a Couple\'s Account', WCFix.configPadrao(WCFix.analisar(semDRX), banco).casal, false)
+  // No DRX start, a segunda companion X ou Y (comprada com IMG) continua companion comum.
+  const duas = rodar(DRX + '\nRem(T11)[buy] from Re:Zero').cfg
+  confere('segunda X/Y no DRX start fica como companion', [duas.so.nome, duas.companions.map(c => c.nome)], ['Chiyo', ['Rem']])
+  const outras = r.drx.verbas.find(v => v.chave === 'outros')
+  confere('verba de 600: Mystic Tattoo 25 + Slave to Art 50', outras.gasto, 75)
+}
+
 // 2. Mission Rewards: ler, refazer e mexer.
 {
   console.log('\n=== Mission Rewards ===')
