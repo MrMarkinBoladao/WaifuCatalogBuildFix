@@ -176,6 +176,37 @@ Sam as Rei Ayanami (Possess) of T6 from Neon Genesis Evangelion -0 [950]`
 
   // Um contractor só, e origens sem "You as".
   confere('um contractor só', rodar('Starting World: Teste\nStarting budget 960\n\nYou as Kafka (Possess) of T8 -200 [760]', (c) => { c.c1.apelido = 'Alex' }).r.texto.includes('\nAlex as Kafka (Possess) of T8 -200 [760]'), true)
+  // Walk-In: a pessoa é o próprio personagem, então "You" vira o nome dele mesmo sem nome escolhido.
+  const walkIn = `Starting World: Teste
+Starting budget 1000
+
+Intensity [1]
+Couple's Account (Cooperative) 0
+
+Walked-In as Vania/Vampy of T6 -0 [1000]
+
+Misc Perks
+Paper Trail x2 [You as Vania/Vampy, Your SO as Juvia Lockser] -2 [998]
+
+Generic Waifu Perks
+HUDᵈˡᶜ x2 [You, Juvia Lockser] -20 [978]
+Toggleᵈˡᶜ x2 [Your SO, You] -40 [938]
+
+Companions bought -50 [888]
+Your SO as Juvia Lockser(T6)[unbound] from Fairy Tail`
+  const rw = rodar(walkIn).r
+  confere('Walk-In sem nome: "You" vira o personagem, e a linha da origem fica como está', [
+    rw.texto.includes('\nHUDᵈˡᶜ x2 [Vania/Vampy, Juvia Lockser] -20 ['),
+    rw.texto.includes('\nPaper Trail x2 [Vania/Vampy, Your SO as Juvia Lockser] -2 ['),
+    rw.texto.includes('\nToggleᵈˡᶜ x2 [Your SO, Vania/Vampy] -40 ['),
+    rw.texto.includes('\nWalked-In as Vania/Vampy of T6 -0 ['), /\bYou\b(?! SO)/.test(rw.texto)], [true, true, true, true, false])
+  const rw2 = rodar(walkIn, (c) => { c.c1.apelido = 'Alex'; c.so.apelido = 'Sam' }).r
+  confere('Walk-In com nome escolhido: o nome escolhido vale, também em "[You, …]" e "[Your SO, …]"', [
+    rw2.texto.includes('\nHUDᵈˡᶜ x2 [Alex, Juvia Lockser] -20 ['),
+    rw2.texto.includes('\nToggleᵈˡᶜ x2 [Sam, Alex] -40 ['),
+    rw2.texto.includes('\nAlex: Walked-In as Vania/Vampy of T6 -0 ['), /You\b/.test(rw2.texto)], [true, true, true, false])
+  confere('Possess sem nome: "[You, …]" continua "You"', rodar('Starting World: Teste\nStarting budget 960\n\nYou as Kafka (Possess) of T8 -200 [760]\n\nGeneric Waifu Perks\nHUDᵈˡᶜ [You] -10 [750]').r.texto.includes('\nHUDᵈˡᶜ [You] -10 [750]'), true)
+  confere('Possess com nome: "[You]" vira o nome', rodar('Starting World: Teste\nStarting budget 960\n\nYou as Kafka (Possess) of T8 -200 [760]\n\nGeneric Waifu Perks\nHUDᵈˡᶜ [You] -10 [750]', (c) => { c.c1.apelido = 'Alex' }).r.texto.includes('\nHUDᵈˡᶜ [Alex] -10 [750]'), true)
   confere('Drop-In ganha o nome na frente', rodar('Starting World: Teste\nStarting budget 960\n\nDropped-In free [960]', (c) => { c.c1.apelido = 'Alex' }).r.texto.includes('\nAlex: Dropped-In free [960]'), true)
 }
 

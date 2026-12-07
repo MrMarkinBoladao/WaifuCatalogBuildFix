@@ -266,6 +266,9 @@
   function apelidoDe(p) { return String((p && p.apelido) || '').replace(/\s+/g, ' ').trim() }
   // Quem a linha de origem diz que é: "Alex as Natsu Dragneel" -> "Alex"; sem " as ", vazio.
   function quemDaLinha(nome) { const m = String(nome || '').match(/^(.+?) as (.+)$/); return m ? m[1].trim() : '' }
+  // Quem aparece no lugar de "You"/"Your SO" sem nome escolhido: no Walk-In, a pessoa é o próprio personagem
+  // ("Walked-In as Vania/Vampy" -> "Vania/Vampy"); nas outras origens, nada (fica "You").
+  function nomeDoWalkIn(p) { return p && p.tipoOrigem === 'Walk-In' ? semPrefixo(personagemDoNome(p.nome)) : '' }
   // "Alex as Natsu Dragneel" quando há nome escolhido; sem ele, o nome como está.
   function nomeComApelido(p) { const ap = apelidoDe(p); return ap ? `${ap} as ${personagemDoNome(p.nome)}` : p.nome }
 
@@ -1237,24 +1240,37 @@
     }
   }
 
-  // Troca "You" e "Your SO" pelo nome escolhido em toda a build: na origem do contractor 1 e nas
-  // marcas entre colchetes ("Template Stacking I [You as Natsu Dragneel has …]").
+  // Troca "You" e "Your SO" pelo nome escolhido em toda a build: na origem do contractor 1, nas
+  // marcas entre colchetes ("Template Stacking I [You as Natsu Dragneel has …]") e nas listas de quem
+  // recebeu a compra ("HUD x2 [You, Chiyo]"). Sem nome escolhido, o Walk-In usa o nome do personagem.
   function aplicarApelidos(ed, modelo, c1, so) {
     const ap1 = apelidoDe(c1)
     const ap2 = so ? apelidoDe(so) : ''
-    if (!ap1 && !ap2) return
+    const wi1 = ap1 ? '' : nomeDoWalkIn(c1)
+    const wi2 = !so || ap2 ? '' : nomeDoWalkIn(so)
+    if (!ap1 && !ap2 && !wi1 && !wi2) return
+    // "You as X" vira "Alex as X"; no Walk-In sem nome, só "X" (a pessoa é o próprio X).
+    // "You" sozinho numa lista ("[You, Chiyo]") vira o nome.
+    const trocar = (t, rotulo, ap, wi) => {
+      const nome = ap || wi
+      if (!nome) return t
+      t = t.replace(new RegExp(`(^|\\[|,\\s*)${rotulo} as (?=\\S)`, 'g'), (_, antes) => ap ? `${antes}${ap} as ` : antes)
+      return t.replace(new RegExp(`(\\[|,\\s*)${rotulo}(?=\\s*[,\\]])`, 'g'), (_, antes) => `${antes}${nome}`)
+    }
     const O = modelo.origem
     ed.ent.forEach((e, i) => {
       if (e.removida || e.tipo === 'missao' || e.tipo === 'vazio' || typeof e.texto !== 'string') return
       let t = e.texto
-      if (ap1 && O && i === O.i) {
-        const quem = quemDaLinha(O.nome)
-        if (quem && t.startsWith(`${quem} as `)) t = `${ap1} as ${t.slice(quem.length + 4)}`
-        else if (!quem && (O.tipoOrigem === 'Possess' || O.tipoOrigem === 'Substitute')) t = `${ap1} as ${t}`
-        else if (!quem) t = `${ap1}: ${t}`
+      if (O && i === O.i) {
+        if (ap1) {
+          const quem = quemDaLinha(O.nome)
+          if (quem && t.startsWith(`${quem} as `)) t = `${ap1} as ${t.slice(quem.length + 4)}`
+          else if (!quem && (O.tipoOrigem === 'Possess' || O.tipoOrigem === 'Substitute')) t = `${ap1} as ${t}`
+          else if (!quem) t = `${ap1}: ${t}`
+        }
       }
-      else if (ap1) t = t.replace(/(^|\[|,\s*)You as (?=\S)/g, (_, antes) => `${antes}${ap1} as `)
-      if (ap2) t = t.replace(/(^|\[|,\s*)Your SO as (?=\S)/g, (_, antes) => `${antes}${ap2} as `)
+      else t = trocar(t, 'You', ap1, wi1)
+      t = trocar(t, 'Your SO', ap2, wi2)
       if (t !== e.texto) ed.trocar(i, { texto: t })
     })
   }
@@ -2689,7 +2705,7 @@
     analisar, criarBanco, bancoMinimo, configPadrao, calcular,
     pessoaSO, pessoaCompanion, refazerCompanions, fontesSO, tagsDoPersonagem, resolverPessoa, resolverTudo, alternarTag, semMexidas,
     custoOrigemPadrao, chaveHeritage, chaveMod, budgetsPorDR, tier1a, poolArquetipo, tetoRebate, personagemDoNome,
-    apelidoDe, quemDaLinha, nomeComApelido,
+    apelidoDe, quemDaLinha, nomeComApelido, nomeDoWalkIn,
     novoIdMeu, registroDeObjeto, lerImportacao, mesclarMeus, backupMeus, registroDePessoa,
     lerMissoes, creditosDaMissao, drDaBuild, budgetLegado, challengeSoNoChargen, limparFoto,
     PRECO_TIER, TAG_DEFESA, DEFESA_TAG, TAG_ARQUETIPO, ARQUETIPOS, TIPOS_ORIGEM, CONDICAO_DEFESA, CHALLENGES_PADRAO,
