@@ -147,6 +147,7 @@ window.WC_TRADUCAO_EN = {
   'Nome do contractor 2 (SO)': 'Contractor 2 (SO) name',
   'Nome do contractor 1': 'Contractor 1 name',
   'Nome do contractor': 'Contractor name',
+  'Fica no lugar de "{troca}" no texto, como em "{exemplo}". Vazio, fica "{padrao}": no Walk-In, você é o personagem.': 'Replaces "{troca}" in the text, as in "{exemplo}". Left empty, it is "{padrao}": with a Walk-In, you are the character.',
   'Fica no lugar de "{padrao}" no texto, como em "{exemplo}". Vazio, continua "{padrao}".': 'Replaces "{padrao}" in the text, as in "{exemplo}". Left empty, it stays "{padrao}".',
   'Cole uma build na caixa acima, ou toque em "Usar o exemplo" para ver uma Couple\'s Account de exemplo.': 'Paste a build in the box above, or tap "Use the example" to see a sample Couple\'s Account.',
   'Mundo': 'World',

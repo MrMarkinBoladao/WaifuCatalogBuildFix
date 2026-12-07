@@ -318,13 +318,17 @@
 
   // Campo do nome do contractor, que fica no lugar de "You" (contractor 1) ou "Your SO" (contractor 2) no texto.
   function campoApelido(p, chave) {
-    const padrao = W.quemDaLinha(p.nome) || (chave === 'c1' ? 'You' : 'Your SO')
+    const troca = chave === 'c1' ? 'You' : 'Your SO'
+    const walkIn = !W.quemDaLinha(p.nome) && W.nomeDoWalkIn(p)
+    const padrao = W.quemDaLinha(p.nome) || walkIn || troca
     const exemplo = `${chave === 'c1' ? 'Alex' : 'Sam'} as ${W.personagemDoNome(p.nome)}`
     const rotulo = chave === 'so' ? tr('Nome do contractor 2 (SO)') : (est.cfg.casal ? tr('Nome do contractor 1') : tr('Nome do contractor'))
     return h('div', { class: 'campos' },
       h('label', { class: 'campo largo' }, rotulo,
         caixaTexto(p.apelido, v => { p.apelido = v; recalcularDepois() }, { maxlength: '60', placeholder: padrao, 'data-apelido': chave, 'aria-describedby': `apelido-${chave}` }),
-        h('span', { class: 'nota', style: 'margin:0', id: `apelido-${chave}` }, tr('Fica no lugar de "{padrao}" no texto, como em "{exemplo}". Vazio, continua "{padrao}".', { padrao, exemplo }))))
+        h('span', { class: 'nota', style: 'margin:0', id: `apelido-${chave}` }, walkIn
+          ? tr('Fica no lugar de "{troca}" no texto, como em "{exemplo}". Vazio, fica "{padrao}": no Walk-In, você é o personagem.', { troca, padrao, exemplo })
+          : tr('Fica no lugar de "{padrao}" no texto, como em "{exemplo}". Vazio, continua "{padrao}".', { padrao, exemplo }))))
   }
 
   function montarBuild() {
