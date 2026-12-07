@@ -1707,8 +1707,8 @@ window.WC_TRADUCAO_EN = {
     'Communication', 'Performance', 'Soul', 'Blessed', 'Land', 'Psychic', 'Covert', 'Administrative']
   const LURES_BASICOS = ['Sticky Fingers', 'Faerie Feast', 'Potpourri', 'Alluring Whisper', 'Love Spot']
   // A raiz de cada árvore de binding (referencia/bindings/regras-gerais.md). Só a raiz de uma árvore sai de graça;
-  // na do Mystic Tattoo, a raiz tem duas peças, o Seal of Approval e a Mystic Tattoo.
-  const RAIZES_BINDING = [['Company Stamp'], ['Seal of Approval', 'Mystic Tattoo'], ['Tempest Jewelry'], ['Shroud of Power'],
+  // na do Mystic Tattoo, a raiz é o Seal of Approval. A Mystic Tattoo vem depois dele e custa 25 no Interactive.
+  const RAIZES_BINDING = [['Company Stamp'], ['Seal of Approval'], ['Tempest Jewelry'], ['Shroud of Power'],
     ['Hypnosis App'], ['Tantric Arts'], ['Alterzelu Symbiote'], ['Tormentor’s Toolbox']]
   // Opções de Intensity que o Interactive não deixa junto do DRX start (a Couple's Account já vem com ele).
   const NAO_COMBINA_DRX = ["Couple's Account (Cooperative)", 'Cash Still Rules', 'Wage Slave', 'With A Little Help From My Friends (Cooperative)']
@@ -2543,7 +2543,8 @@ window.WC_TRADUCAO_EN = {
   function configPadrao(modelo, banco, anterior) {
     banco = banco || bancoMinimo()
     const cfg = {
-      casal: modelo.casal,
+      // O DRX start já traz uma Couple's Account com a companion de tier X ou Y: com ela na build, a conta é de casal.
+      casal: modelo.casal || !!linhaCompanionDRX(modelo),
       casalForcado: null,
       opcoes: {
         origemMaisCara: true, perkContaNaOrigem: true, soArquetipo: true, soRebates: true, brindes2aCopia: false, resumoNoFim: true,
